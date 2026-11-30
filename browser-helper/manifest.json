@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Wolai Migration Browser Helper",
+  "version": "0.2.0",
+  "description": "Save Wolai tables and their views to a local result file for Obsidian.",
+  "permissions": ["activeTab", "scripting"],
+  "action": { "default_popup": "popup.html" }
+}

@@ -10,12 +10,19 @@ export interface DatabaseSource {
   records: { path: string; title: string; sourceId?: string }[];
   attachments: string[];
   tableFile?: string;
+  readRecord?: (index: number) => Promise<string>;
+  webViews?: { names: string[]; skipped: string[]; formOnly: boolean };
 }
 
 export interface DatabaseReference {
   id: string;
   url: string;
   pageTitle: string;
+  tableTitle?: string;
+}
+
+export function databaseReferenceName(source: DatabaseReference): string {
+  return source.tableTitle && source.tableTitle !== source.pageTitle ? `${source.pageTitle} / ${source.tableTitle}` : source.pageTitle;
 }
 
 export interface DatabaseSupplement {
@@ -26,7 +33,7 @@ export interface DatabaseSupplement {
   stringifyYaml: (value: unknown) => string;
 }
 
-const manifestPath = "wolai-bases.json";
+export const databaseManifestPath = "wolai-bases.json";
 
 export function isDatabaseField(value: unknown): value is DatabaseSource["schema"][number] {
   return isRecord(value) && isString(value.name) && isString(value.type);
@@ -46,9 +53,9 @@ export function readDatabaseSupplement(
   parseYaml: DatabaseSupplement["parseYaml"],
   stringifyYaml: DatabaseSupplement["stringifyYaml"],
 ): DatabaseSupplement {
-  const files = readZipSync(bytes, undefined, ({ name }) => name === manifestPath || name.startsWith("vault/"));
-  if (!files[manifestPath]) throw new Error("数据库补充包缺少 wolai-bases.json");
-  const parsed: unknown = JSON.parse(strFromU8(files[manifestPath]));
+  const files = readZipSync(bytes, undefined, ({ name }) => name === databaseManifestPath || name.startsWith("vault/"));
+  if (!files[databaseManifestPath]) throw new Error("数据库补充包缺少 wolai-bases.json。导入两份 ZIP 时，请选择一份页面导出包和一份数据库补充包。");
+  const parsed: unknown = JSON.parse(strFromU8(files[databaseManifestPath]));
   if (!isRecord(parsed) || parsed.version !== 1 || !isArray(parsed.databases)) throw new Error("不支持此数据库补充包格式");
   const hasFile = (path: unknown): path is string => isSupplementPath(path) && Object.hasOwn(files, `vault/${path}`);
   const isRecordNote = (note: unknown): note is DatabaseSource["records"][number] =>
@@ -85,5 +92,7 @@ export function readBaseConfig(source: DatabaseSource, supplement: DatabaseSuppl
   if (!isRecord(data) || !isArray(data.views) || !data.views.length) throw new Error(`缺少可用的 Bases 视图：${source.title}`);
   const filters: unknown[] = [`file.inFolder(${JSON.stringify(recordsFolder)})`, 'file.ext == "md"'];
   if (data.filters) filters.push(data.filters);
-  return supplement.stringifyYaml({ ...data, filters: { and: filters } });
+  const views = data.views.map(v => source.webViews && isRecord(v) && v.type === "wolai-form"
+    ? { ...v, recordsFolder, databaseId: source.id } : v);
+  return supplement.stringifyYaml({ ...data, views, filters: { and: filters } });
 }

@@ -154,22 +154,85 @@
 .wolai-view .markdown-preview-view .wolai-missing-page-block { display: none; }
 
 
-/* ────────── wolai 导入向导 ────────── */
-.wolai-import-modal{width:100%;min-width:0;box-sizing:border-box}
-.wolai-import-modal .wolai-dropzone{display:grid;justify-items:center;width:100%;height:auto;min-height:112px;border:1.5px dashed var(--background-modifier-border);border-radius:10px;padding:26px 18px;text-align:center;cursor:pointer;background:var(--background-secondary);box-shadow:none;white-space:normal}
-.wolai-dropzone:hover,.wolai-dropzone:focus-visible,.wolai-dropzone.is-over{border-color:var(--interactive-accent);background:var(--background-modifier-hover)}
-.wolai-dropzone-title{font-weight:600;margin-bottom:4px;overflow-wrap:anywhere}
-.wolai-dropzone-sub{font-size:12px;color:var(--text-faint)}
-.wolai-file-input{display:none}
-.wolai-import-status{font-size:var(--font-ui-small);color:var(--text-muted);margin:8px 0}
-.wolai-import-status:empty,.wolai-table-picker-list:empty{display:none}
-.wolai-import-progress{width:100%;height:8px}
-.wolai-import-buttons{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
-.wolai-table-picker-fields,.wolai-table-picker-fields label{display:grid;gap:6px;min-width:0}
-.wolai-table-picker-fields{margin-top:12px}
-.wolai-table-picker-fields label{font-size:var(--font-ui-small)}
-.wolai-table-picker-fields a,.wolai-table-picker-list li{overflow-wrap:anywhere}
-.wolai-table-picker-list{max-height:160px;overflow:auto;padding-inline-start:18px}
-.wolai-table-picker-list button{margin-inline-start:8px}
-.wolai-import-modal [hidden]{display:none}
+/* Import controls follow the active Obsidian theme. */
+.modal.wolai-import-dialog { width: min(480px, 94vw); }
+.wolai-import-dialog .modal-title { font-size: var(--font-ui-large); font-weight: 650; }
+.wolai-import-modal { width: 100%; min-width: 0; box-sizing: border-box; }
+.wolai-import-modal [hidden], .wolai-file-input { display: none !important; }
+.wolai-import-modal button { border-radius: 6px; box-shadow: none; }
+.wolai-import-modal :is(button, select, input, summary, a):focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.wolai-import-source, .wolai-inline-actions, .wolai-import-buttons, .wolai-picker-actions {
+  display: flex; align-items: center; gap: 10px;
+}
+.wolai-import-modal .wolai-dropzone, .wolai-import-modal .wolai-result-drop {
+  width: 100%; height: auto; border: 1px dashed var(--background-modifier-border); border-radius: 6px;
+  color: var(--text-normal); background: var(--background-secondary); cursor: pointer; white-space: normal;
+}
+.wolai-import-modal .wolai-dropzone { display: grid; justify-items: center; gap: 5px; min-height: 132px; padding: 21px 16px; text-align: center; }
+.wolai-drop-icon { display: flex; color: var(--text-accent); margin-bottom: 4px; }
+.wolai-drop-icon svg { width: 21px; height: 21px; }
+.wolai-import-modal :is(.wolai-dropzone, .wolai-result-drop):is(:hover, .is-over) {
+  border-color: var(--interactive-accent); background: var(--background-modifier-hover);
+}
+.wolai-dropzone-title, .wolai-result-label > :first-child { font-weight: 600; overflow-wrap: anywhere; }
+.wolai-dropzone-sub, .wolai-picker-hint, .wolai-import-source, .wolai-review-list small, .wolai-row-count {
+  color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.5;
+}
+.wolai-picker-hint:empty, .wolai-import-status:empty { display: none; }
+.wolai-import-source { gap: 8px; margin: 2px 0 15px; padding-bottom: 10px; border-bottom: 1px solid var(--background-modifier-border); }
+.wolai-import-source-name { overflow-wrap: anywhere; min-width: 0; }
+.wolai-import-source-size { margin-inline-start: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wolai-ui-icon { display: inline-flex; align-items: center; flex: none; }
+.wolai-ui-icon svg { width: 16px; height: 16px; }
+.wolai-import-status { font-size: var(--font-ui-small); color: var(--text-muted); margin: 10px 0 0; overflow-wrap: anywhere; }
+.wolai-import-modal [data-tone="error"] { color: var(--text-error); }
+.wolai-import-progress { width: 100%; display: block; height: 5px; border-radius: 4px; margin: 8px 0 2px; accent-color: var(--interactive-accent); }
+.wolai-import-buttons { justify-content: space-between; flex-wrap: wrap; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); }
+.wolai-import-modal button.wolai-quiet-button, .wolai-pages button.wolai-quiet-button {
+  padding: 4px 8px; height: auto; min-height: 28px; background: transparent; color: var(--text-muted); border: 0; box-shadow: none; font-size: var(--font-ui-small);
+}
+.wolai-import-modal button.wolai-quiet-button:not(:disabled):hover, .wolai-pages button.wolai-quiet-button:hover {
+  color: var(--text-normal); background: var(--background-modifier-hover);
+}
+.wolai-import-buttons > .wolai-quiet-button:first-child { margin-inline-start: -8px; }
+.wolai-picker-summary { font-size: var(--font-ui-medium); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.5; }
+.wolai-picker-summary + .wolai-picker-hint:not(:empty) { margin-top: 3px; }
+.wolai-table-picker-fields { display: grid; gap: 14px; min-width: 0; margin-top: 12px; }
+.wolai-browser-handoff { display: grid; gap: 6px; }
+.wolai-import-modal .wolai-result-drop { display: flex; justify-content: flex-start; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; text-align: start; }
+.wolai-result-drop .wolai-ui-icon { color: var(--text-accent); }
+.wolai-result-label { display: grid; gap: 2px; }
+.wolai-table-picker-fields a, .wolai-review-list li { overflow-wrap: anywhere; }
+.wolai-source-link { display: inline-flex; align-items: center; gap: 4px; width: fit-content; font-size: var(--font-ui-small); }
+.wolai-source-link svg { width: 12px; height: 12px; }
+.wolai-inline-actions { flex-wrap: wrap; }
+.wolai-disclosure { margin-top: 8px; }
+.wolai-disclosure > summary { cursor: pointer; width: fit-content; color: var(--text-muted); font-size: var(--font-ui-small); padding-block: 4px; }
+.wolai-disclosure > summary:hover { color: var(--text-normal); }
+.wolai-disclosure > summary::marker { font-size: .8em; }
+.wolai-browser-install { margin-top: 0; }
+.wolai-browser-install > summary { color: var(--text-accent); }
+.wolai-browser-install[open] > button { margin-top: 6px; }
+.wolai-browser-install [role="status"]:not(:empty) { margin-top: 6px; }
+.wolai-browser-install ol { margin: 7px 0; padding-inline-start: 21px; }
+.wolai-browser-install li + li { margin-top: 3px; }
+.wolai-review-list { list-style: none; padding: 0; margin: 2px 0; max-height: min(22vh, 170px); overflow: auto; }
+.wolai-review-list li { padding: 6px 2px; border-bottom: 1px solid var(--background-modifier-border); font-size: var(--font-ui-small); }
+.wolai-review-list li:last-child { border: 0; }
+.wolai-table-picker-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.wolai-review-name, .wolai-picker-issues li { display: grid; gap: 1px; }
+.wolai-picker-issues > summary { color: var(--text-warning, var(--text-normal)); }
+.wolai-row-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wolai-open-import-report { margin-block-start: 8px; }
+.wolai-pages-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
+.wolai-pages .wolai-pages-head h4 { margin: 0 6px; font-weight: 600; color: var(--text-normal); }
+.wolai-pages .wolai-pages-import { display: inline-flex; align-items: center; gap: 4px; }
+.wolai-pages-import svg { width: 14px; height: 14px; }
+.wolai-tree-row:focus-within .wolai-page-add { opacity: 1; }
 .wolai-expand-placeholder{visibility:hidden}
+
+.wolai-timeline { display: grid; padding: var(--size-4-3); overflow: auto; }
+.wolai-timeline-row { display: grid; grid-template-columns: minmax(7em, 1fr) minmax(12em, auto) minmax(8em, 2fr); align-items: center; gap: var(--size-4-3); padding: var(--size-4-2) 0; border-bottom: 1px solid var(--background-modifier-border); }
+.wolai-timeline-dates { font-size: var(--font-small); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.wolai-timeline-track { position: relative; height: 0.6em; background: var(--background-secondary); border-radius: 4px; }
+.wolai-timeline-bar { position: absolute; min-width: 3px; max-width: 100%; height: 100%; border-radius: 4px; background: var(--interactive-accent); }

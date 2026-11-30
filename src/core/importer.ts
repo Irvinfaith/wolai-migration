@@ -5,7 +5,8 @@ import type { ConvertedIndex, IndexNode, PageIcon, PageSettings } from "./import
 import type { TableCell } from "./block-data";
 import { errorMessage, isRecord } from "./validation";
 import { cleanFileName } from "./file-name";
-import { databaseSourceIds, readBaseConfig, type DatabaseReference, type DatabaseSource, type DatabaseSupplement } from "./database-supplement";
+import { databaseReferenceName, databaseSourceIds, readBaseConfig, type DatabaseReference, type DatabaseSource, type DatabaseSupplement } from "./database-supplement";
+import { webTableStatusText, type TableSelection } from "./wolai-web-table";
 
 export interface ConvertOptions {
   targetRoot?: string;
@@ -13,6 +14,7 @@ export interface ConvertOptions {
   importIcons?: boolean;
   demoteH1?: boolean;
   databaseSupplement?: DatabaseSupplement;
+  tableFailures?: TableSelection["failures"];
   parseHTML: (html: string) => Document;
   onProgress?: (p: { phase: string; current: number; total: number; message?: string }) => void;
   isCancelled?: () => boolean;
@@ -20,7 +22,7 @@ export interface ConvertOptions {
 
 export interface ConvertedFile {
   path: string;
-  data: string | Uint8Array;
+  data: string | Uint8Array | (() => Promise<string>);
 }
 
 export interface ConvertStats {
@@ -33,6 +35,7 @@ export interface ConvertStats {
   recordLinks: number;
   cachedCovers: number;
   externalLinks: number;
+  unresolvedReferences: number;
   emittedIds: number;
   droppedIds: number;
   fences: { columns: number; table: number; styled: number };
@@ -45,6 +48,7 @@ export interface ConvertResult {
   warnings: string[];
   rootTitle: string;
   rootPath: string;
+  reportPath: string;
 }
 
 // ---------------------------------------------------------------- helpers
@@ -299,7 +303,8 @@ function nativeBlockIds(markdown: string): string[] {
   return ids;
 }
 
-function linkMd(href: string, label: string, ctx: Ctx, page: Page, mode: "md" | "html", curBlock: string | null): string {
+function linkMd(link: Element, label: string, ctx: Ctx, page: Page, mode: "md" | "html"): string {
+  const href = attr(link, "href") ?? "";
   if (!href) return label;
   if (href.startsWith("#")) {
     const anchor = decodeUri(href.slice(1));
@@ -318,7 +323,7 @@ function linkMd(href: string, label: string, ctx: Ctx, page: Page, mode: "md" | 
   if (/^[a-z][a-z0-9+.-]*:/i.test(href)) {
     const [pid, bid] = databaseSourceIds(href);
     if (pid) {
-      const databaseSource = label === "无标题数据表格" || (!bid && pid === curBlock);
+      const databaseSource = databaseSourceLabel(link, bid || pid) !== undefined;
       const pageRel = ctx.pageid.get(pid);
       const blockRel = ctx.block2page.get(pid);
       const target = pageRel || blockRel;
@@ -355,7 +360,7 @@ function linkMd(href: string, label: string, ctx: Ctx, page: Page, mode: "md" | 
   return label;
 }
 
-function inline(el: Node, ctx: Ctx, page: Page, mode: "md" | "html" = "md", table = false, curBlock: string | null = null): string {
+function inline(el: Node, ctx: Ctx, page: Page, mode: "md" | "html" = "md", table = false): string {
   const out: string[] = [];
   for (const node of Array.from(el.childNodes)) {
     if (node.nodeType === 3) {
@@ -370,22 +375,22 @@ function inline(el: Node, ctx: Ctx, page: Page, mode: "md" | "html" = "md", tabl
       if (cls.includes("file-size")) continue;
       const styled = cssClasses(cls);
       if (styled.length) {
-        const inner = inline(node, ctx, page, "html", table, curBlock);
+        const inner = inline(node, ctx, page, "html", table);
         if (!inner.replace(/<[^>]+>/g, "").trim()) continue;
         out.push('<span class="' + styled.join(" ") + '">' + inner + "</span>");
       } else {
-        out.push(inline(node, ctx, page, mode, table, curBlock));
+        out.push(inline(node, ctx, page, mode, table));
       }
     } else if (tag === "b" || tag === "strong") {
-      const inner = inline(node, ctx, page, mode, table, curBlock);
+      const inner = inline(node, ctx, page, mode, table);
       out.push(mode === "html" ? wrapHtml(inner, "strong") : wrapMd(inner, "**%s**"));
     } else if (tag === "i" || tag === "em") {
-      const inner = inline(node, ctx, page, mode, table, curBlock);
+      const inner = inline(node, ctx, page, mode, table);
       out.push(mode === "html" ? wrapHtml(inner, "em") : wrapMd(inner, "*%s*"));
     } else if (tag === "u") {
-      out.push("<u>" + inline(node, ctx, page, "html", table, curBlock) + "</u>");
+      out.push("<u>" + inline(node, ctx, page, "html", table) + "</u>");
     } else if (tag === "s" || tag === "del") {
-      const inner = inline(node, ctx, page, mode, table, curBlock);
+      const inner = inline(node, ctx, page, mode, table);
       out.push(mode === "html" ? wrapHtml(inner, "del") : wrapMd(inner, "~~%s~~"));
     } else if (tag === "code") {
       const inner = textOf(node);
@@ -400,13 +405,12 @@ function inline(el: Node, ctx: Ctx, page: Page, mode: "md" | "html" = "md", tabl
       else if (mode === "html") out.push('<img src="' + htmlEscape(src) + '">');
       else out.push("![](" + src + ")");
     } else if (tag === "a") {
-      const href = attr(node, "href") || "";
-      const label = safeLabel(inline(node, ctx, page, "md", table, curBlock));
-      const res = linkMd(href, label, ctx, page, mode, curBlock);
+      const label = safeLabel(inline(node, ctx, page, "md", table));
+      const res = linkMd(node, label, ctx, page, mode);
       if (res.startsWith("[[") && out.length && out[out.length - 1] && !/\s$/.test(out[out.length - 1])) out.push(" ");
       out.push(res);
     } else {
-      out.push(inline(node, ctx, page, mode, table, curBlock));
+      out.push(inline(node, ctx, page, mode, table));
     }
   }
   return out.join("").replace(/[ \t]{2,}/g, " ");
@@ -429,11 +433,11 @@ function convertBlocks(container: Element, ctx: Ctx, page: Page, skip?: Element)
   return joinBlocks(out);
 }
 
-function convertTableCell(cell: Element, ctx: Ctx, page: Page, blockId: string | null): string {
+function convertTableCell(cell: Element, ctx: Ctx, page: Page): string {
   const parts: (string | null)[] = [];
   let inlineRun = cell.cloneNode(false);
   const flush = () => {
-    parts.push(cleanInline(inline(inlineRun, ctx, page, "md", false, blockId)));
+    parts.push(cleanInline(inline(inlineRun, ctx, page)));
     inlineRun = cell.cloneNode(false);
   };
   for (const child of Array.from(cell.childNodes)) {
@@ -461,7 +465,7 @@ function convertBlock(el: Element, ctx: Ctx, page: Page): string | null {
 
   const level = headingLevel(tag, ctx.options.demoteH1 === true);
   if (level) {
-    const text = inline(el, ctx, page, "md", false, bid);
+    const text = inline(el, ctx, page);
     if (!text.trim()) return null;
     const styled = cssClasses(cls);
     if (styled.length) {
@@ -505,7 +509,7 @@ function convertBlock(el: Element, ctx: Ctx, page: Page): string | null {
   if (cls.includes("wolai-task-block")) {
     const checked = cls.includes("checked");
     const wrapper = children(el).find((c) => hasClass(c, "wrapper")) || null;
-    const text = wrapper ? inline(wrapper, ctx, page, "md", false, bid) : "";
+    const text = wrapper ? inline(wrapper, ctx, page) : "";
     const kids = children(el).filter((c) => c !== wrapper && !hasClass(c, "marker") && tagName(c) !== "input");
     let line = "- [" + (checked ? "x" : " ") + "] " + cleanInline(text);
     if (bid) line += " ^w-" + bid;
@@ -522,7 +526,7 @@ function convertBlock(el: Element, ctx: Ctx, page: Page): string | null {
       const row: TableCell[] = [];
       for (const cell of children(tr)) {
         if (!["th", "td"].includes(tagName(cell))) continue;
-        const markdown = convertTableCell(cell, ctx, page, bid);
+        const markdown = convertTableCell(cell, ctx, page);
         const item: TableCell = { markdown };
         if (tagName(cell) === "th") item.header = tagName(tr.parentElement) === "thead" || attr(cell, "scope") !== "row" ? "col" : "row";
         const ccls = cssClasses(classes(cell));
@@ -582,7 +586,7 @@ function convertBlock(el: Element, ctx: Ctx, page: Page): string | null {
   if (tag === "ul" || tag === "ol") return convertList(el, ctx, page);
 
   if (tag === "blockquote") {
-    const text = cleanInline(inline(el, ctx, page, "md", false, bid));
+    const text = cleanInline(inline(el, ctx, page));
     if (!text) return null;
     return withId("> " + text, el, true);
   }
@@ -600,14 +604,14 @@ function convertBlock(el: Element, ctx: Ctx, page: Page): string | null {
       const url = attr(anchors[0], "href") ?? "";
       const database = findRecordPath(url, ctx.recordsBySource) ? undefined : findDatabase(url, ctx.databases);
       if (database) return withId(`![[${database.path}]]`, el);
-      if (textOf(inner).trim() === "无标题数据表格" && databaseSourceIds(url).length) {
+      if (textOf(inner).trim() === untitledDatabaseLabel && databaseSourceIds(url).length) {
         ctx.stats.dbPlaceholders++;
         ctx.stats.externalLinks++;
-        noteUnresolvedLink(ctx, page, url, "无标题数据表格", "database");
+        noteUnresolvedLink(ctx, page, url, untitledDatabaseLabel, "database");
         return withId(fence("table-source", { url }), el);
       }
     }
-    let text = cleanInline(inline(inner, ctx, page, "md", false, bid));
+    let text = cleanInline(inline(inner, ctx, page));
     if (!text) return null;
     if (text.startsWith("#")) text = "\\" + text;
     const styled = cssClasses(cls);
@@ -619,12 +623,12 @@ function convertBlock(el: Element, ctx: Ctx, page: Page): string | null {
   }
 
   if (cls.includes("wolai-block")) {
-    const text = cleanInline(inline(el, ctx, page, "md", false, bid));
+    const text = cleanInline(inline(el, ctx, page));
     if (text) return withId(text, el, true);
     return null;
   }
 
-  const text = cleanInline(inline(el, ctx, page, "md", false, bid));
+  const text = cleanInline(inline(el, ctx, page));
   return text ? withId(text, el, true) : null;
 }
 
@@ -652,7 +656,7 @@ function findReferencedDatabases(pages: Record<string, Page>, supplement?: Datab
       if (!ids.length) continue;
       const [id, fragment] = ids;
       const linkedTable = supplement.databases.get(fragment || id);
-      if (linkedTable?.tableFile && isDatabaseSourceAnchor(anchor)) {
+      if (linkedTable?.tableFile && databaseSourceLabel(anchor, linkedTable.id)) {
         if (!databases.has(linkedTable.id)) register(linkedTable, page);
         continue;
       }
@@ -703,18 +707,23 @@ function writeDatabaseFiles(ctx: Ctx, index: ConvertedIndex, output: Map<string,
     const { source, owner, path, recordsFolder } = database;
     const recordPaths: string[] = [];
     output.set(path, readBaseConfig(source, supplement, recordsFolder));
-    for (const record of source.records) {
+    for (const [rowIndex, record] of source.records.entries()) {
       const destination = sharedLinks.get(record.path);
       if (!destination) throw new Error(`数据库记录目标路径缺失：${record.title}`);
-      const markdown = strFromU8(supplement.files[`vault/${record.path}`]);
-      const yaml = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown)?.[1];
-      const properties = yaml ? supplement.parseYaml(yaml) : null;
-      if (!isRecord(properties) || properties._wolai_database !== source.id) throw new Error(`数据库记录归属无法核验：${source.title} / ${record.title}`);
-      const rebased = source.tableFile ? markdown : markdown.replace(/(\[\[)([^\]\n|#]+)(?=[\]|#])/g, (whole: string, open: string, link: string) => {
-        const local = links.get(link) ?? sharedLinks.get(link);
-        return local ? open + local : whole;
-      });
-      output.set(destination, rebased);
+      if (source.readRecord) {
+        const read = source.readRecord;
+        output.set(destination, () => read(rowIndex));
+      } else {
+        const markdown = strFromU8(supplement.files[`vault/${record.path}`]);
+        const yaml = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown)?.[1];
+        const properties = yaml ? supplement.parseYaml(yaml) : null;
+        if (!isRecord(properties) || properties._wolai_database !== source.id) throw new Error(`数据库记录归属无法核验：${source.title} / ${record.title}`);
+        const rebased = source.tableFile ? markdown : markdown.replace(/(\[\[)([^\]\n|#]+)(?=[\]|#])/g, (whole: string, open: string, link: string) => {
+          const local = links.get(link) ?? sharedLinks.get(link);
+          return local ? open + local : whole;
+        });
+        output.set(destination, rebased);
+      }
       recordPaths.push(destination);
       const sourceId = record.sourceId;
       if (sourceId && (!source.tableFile || (!ctx.pageid.has(sourceId) && !ctx.block2page.has(sourceId)))) {
@@ -761,7 +770,7 @@ function convertList(el: Element, ctx: Ctx, page: Page): string {
         if (b) blocks.push(b);
       }
     }
-    const text = cleanInline(inline(lead, ctx, page, "md", false, bid));
+    const text = cleanInline(inline(lead, ctx, page));
     number = positiveInteger(attr(li, "value")) ?? number;
     const marker = ordered ? `${number++}. ` : "- ";
     let line = marker + text;
@@ -947,7 +956,7 @@ export function prepareArchive(raw: Unzipped, options: Pick<ConvertOptions, "par
 
   const htmlKeys = Object.keys(files).filter((k) => k.toLowerCase().endsWith(".html")
     && !k.startsWith("__MACOSX/") && !k.split("/").some((seg) => seg.startsWith(".")));
-  if (!htmlKeys.length) throw new Error("zip 里没有找到 HTML 页面");
+  if (!htmlKeys.length) throw new Error("ZIP 里没有找到 HTML 页面。请在 wolai 导出页面时选择 HTML，再导入下载的 ZIP。");
   const tops = Array.from(new Set(htmlKeys.map((k) => k.split("/")[0])));
   let rootKey = tops.find((t) => Object.keys(files).some((k) => k.startsWith(t + "/css/"))) || tops[0];
   if (tops.length === 1) rootKey = tops[0];
@@ -958,8 +967,15 @@ export function prepareArchive(raw: Unzipped, options: Pick<ConvertOptions, "par
   return { files, pages, rootKey, rootRel };
 }
 
-function isDatabaseSourceAnchor(anchor: Element): boolean {
-  return textOf(anchor).trim() === "无标题数据表格";
+const untitledDatabaseLabel = "无标题数据表格";
+
+function databaseSourceLabel(anchor: Element, targetId: string): string | undefined {
+  const label = textOf(anchor).trim();
+  if (label === untitledDatabaseLabel) return label;
+  // Wolai exports a named database as the only link in a text block with the same ID.
+  const block = anchor.closest(".wolai-text");
+  if (label && !hasClass(anchor, "wolai-bi-link") && block?.id === targetId
+    && textOf(block).trim() === label && block.querySelectorAll("a[href]").length === 1) return label;
 }
 
 export function listDatabaseReferences(archive: ReturnType<typeof prepareArchive>, isCancelled?: () => boolean): DatabaseReference[] {
@@ -967,11 +983,18 @@ export function listDatabaseReferences(archive: ReturnType<typeof prepareArchive
   for (const page of Object.values(archive.pages)) {
     if (isCancelled?.()) throw new ImportCancelledError();
     for (const anchor of findAll(page.article, "a[href]")) {
-      if (!isDatabaseSourceAnchor(anchor)) continue;
       const url = attr(anchor, "href") ?? "";
       const [pageId, blockId] = databaseSourceIds(url);
       const id = blockId || pageId;
-      if (id && !references.has(id)) references.set(id, { id, url, pageTitle: page.title });
+      if (!id) continue;
+      const label = databaseSourceLabel(anchor, id);
+      if (!label) continue;
+      let source = references.get(id);
+      if (!source) {
+        source = { id, url, pageTitle: page.title };
+        references.set(id, source);
+      }
+      if (!source.tableTitle && label !== untitledDatabaseLabel) source.tableTitle = label;
     }
   }
   return [...references.values()];
@@ -1012,6 +1035,7 @@ export function convertPreparedArchive(archive: ReturnType<typeof prepareArchive
     recordLinks: 0,
     cachedCovers: 0,
     externalLinks: 0,
+    unresolvedReferences: 0,
     emittedIds: 0,
     droppedIds: 0,
     fences: { columns: 0, table: 0, styled: 0 },
@@ -1089,6 +1113,8 @@ export function convertPreparedArchive(archive: ReturnType<typeof prepareArchive
   for (const [path, data] of cachedCovers) out.set(path, data);
   stats.cachedCovers = cachedCovers.size;
   stats.assets += stats.cachedCovers;
+  const unresolved = [...ctx.unresolvedLinks.values()];
+  stats.unresolvedReferences = unresolved.reduce((total, reference) => total + reference.count, 0);
 
   // report + guide
   const report: string[] = [];
@@ -1096,7 +1122,9 @@ export function convertPreparedArchive(archive: ReturnType<typeof prepareArchive
   report.push("- 页面：" + stats.pages + " 个");
   report.push("- 资源：" + stats.assets + " 个");
   const importedTables = [...databases.values()].filter(({ source }) => source.tableFile);
-  if (stats.databases) report.push(`- 原生 Bases：${stats.databases} 张，记录笔记 ${stats.records} 篇（来自所选的${importedTables.length ? "表格文件" : "数据补充包"}）`);
+  const databaseInput = importedTables.length && importedTables.every(({ source }) => source.webViews)
+    ? "wolai 网页" : importedTables.length ? "表格文件" : "数据补充包";
+  if (stats.databases) report.push(`- 原生 Bases：${stats.databases} 张，记录笔记 ${stats.records} 篇（来自所选的${databaseInput}）`);
   if (stats.recordLinks) report.push(`- 已转为 Obsidian 内链的数据库记录引用：${stats.recordLinks} 处`);
   if (stats.cachedCovers) report.push(`- 本地封面：${stats.cachedCovers} 张（按源页面 ID 恢复）`);
   report.push("- 数据块：" + stats.blocks + " 个（含嵌套）");
@@ -1104,27 +1132,46 @@ export function convertPreparedArchive(archive: ReturnType<typeof prepareArchive
   report.push("- 多维表格来源链接：" + stats.dbPlaceholders + " 处（HTML 未提供数据库记录或视图时，保留原表链接；独立 Excel 附件可在笔记内预览）");
   report.push("- 仍指向 wolai 的外部链接：" + stats.externalLinks + " 处");
   report.push("");
+  const missingPage = unresolved.some(({ reason }) => reason === "target") || ctx.warnings.length > 0;
+  if (missingPage || stats.dbPlaceholders) {
+    report.push("## 怎样补迁\n");
+    if (missingPage) report.push("- 如果下方列出缺失的页面，请从 wolai 中包含目标页面的上级页面导出 HTML，勾选「包含子页面」。");
+    if (stats.dbPlaceholders) report.push("- 下方列出了保留的原表链接。重新导入时可点「复制表格清单」，在浏览器插件中解析，再回到同一窗口导入表格文件。");
+    report.push("");
+  }
   report.push("## 处理规则\n");
   report.push("- 页面标题 → H1；正文原有 H1 " + (options.demoteH1 === true ? "降为 H2" : "保留") + "。");
   report.push("- 分栏 → `wolai-columns`；表格 → `wolai-table`；彩色块 → `wolai-styled`。");
   report.push("- 折叠块保留展开状态及内容层级，图片保留对齐、宽度和图注。原始附件在各自 `media/`。");
   report.push("");
+  if (options.tableFailures?.length) {
+    report.push("## 网页表格读取结果\n");
+    for (const { source, status } of options.tableFailures) {
+      report.push(`- ${safeLabel(databaseReferenceName(source))} · ${webTableStatusText(status)} · <${source.url}>`);
+    }
+    report.push("");
+  }
   if (importedTables.length) {
     report.push("## 补充导入的表格\n");
     for (const { source, path } of importedTables) {
       const fileName = htmlEscape(source.tableFile?.replace(/\s+/g, " ") ?? "");
       report.push(`- [[${path}|${safeLabel(source.title)}]] · ${source.records.length} 条 · <code>${fileName}</code> · <https://www.wolai.com/${source.id}>`);
+      if (source.webViews) {
+        report.push("  - 已迁移视图：" + source.webViews.names.map(safeLabel).join("、"));
+        if (source.webViews.formOnly) report.push("  - 已保留表单字段，此次网页读取没有取得历史记录。");
+        if (source.webViews.skipped.length) report.push("  - 未导入的视图（可打开原网页核对）：" + source.webViews.skipped.map(safeLabel).join("、"));
+      }
     }
     report.push("");
   }
-  if (ctx.unresolvedLinks.size) {
+  if (unresolved.length) {
     const descriptions: Record<UnresolvedLink["reason"], string> = {
       target: "页面或记录未随导出提供",
       block: "目标块未生成可跳转的锚点",
       database: "导出未包含数据库记录或视图",
     };
     report.push("## 未能转为内链的引用\n");
-    for (const { page, href, label, reason, count } of ctx.unresolvedLinks.values()) {
+    for (const { page, href, label, reason, count } of unresolved) {
       const sourcePage = `[[${stripExt(page.vaultPath)}|${safeLabel(page.title)}]]`;
       const original = /^https?:\/\//i.test(href) ? `<${href}>` : `<code>${htmlEscape(href)}</code>`;
       report.push(`- ${sourcePage} · ${safeLabel(label) || "未命名引用"} · ${descriptions[reason]} · ${original}${count > 1 ? `（${count} 处）` : ""}`);
@@ -1138,13 +1185,14 @@ export function convertPreparedArchive(archive: ReturnType<typeof prepareArchive
     for (const w of ctx.warnings) report.push("- " + w);
   }
   const reportFolder = `${targetRoot}/_wolai`;
-  out.set(`${reportFolder}/迁移报告.md`, report.join("\n") + "\n");
+  const reportPath = `${reportFolder}/迁移报告.md`;
+  out.set(reportPath, report.join("\n") + "\n");
   out.set(`${reportFolder}/说明.md`, [
     "# 如何查看导入结果",
     "",
     `从 Obsidian 左侧「页面」视图展开 **${rootTitle}**。正文和附件也可以从文件列表打开。`,
     "",
-    `迁移细节见 [[${reportFolder}/迁移报告|导入报告]]。`,
+    `迁移细节见 [[${stripExt(reportPath)}|迁移报告]]。`,
   ].join("\n") + "\n");
 
   const fileList: ConvertedFile[] = [];
@@ -1157,6 +1205,7 @@ export function convertPreparedArchive(archive: ReturnType<typeof prepareArchive
     warnings: ctx.warnings,
     rootTitle,
     rootPath: pages[rootRel].vaultPath,
+    reportPath,
   };
 }
 
@@ -1211,7 +1260,10 @@ export async function writeConverted(
       remember(await vault.createFolder(opts.exclusiveRoot));
     }
     let done = 0;
-    for (const { path, data } of files) {
+    for (const file of files) {
+      checkCancelled();
+      const path = file.path;
+      const data = typeof file.data === "function" ? await file.data() : file.data;
       checkCancelled();
       const folder = posixDir(path);
       if (folder) await ensureFolder(folder);

@@ -1,3 +1,5 @@
+import { WolaiFormView, WolaiTimelineView, type FormValue } from "./database-views";
+import { importTitle } from "./import-modal";
 import {
   Plugin, ItemView, Modal, Notice, Menu, MarkdownRenderer, MarkdownRenderChild, MarkdownView,
   TFile, TFolder, normalizePath, parseYaml, stringifyYaml, setIcon, moment as obsidianMoment,
@@ -27,7 +29,7 @@ interface PageDrag extends PageRange { childPath: string; parentPath: string; pr
 interface BodyCacheEntry { file: TFile; stamp: string; read: Promise<string | null> }
 interface CalendarModel { year: string; monthDay: string; big: string; desc: string }
 type TextAction = (text: string) => Promise<unknown> | void;
-type RecordValue = string | number | null;
+type RecordValue = FormValue;
 
 const VIEW='wolai-migration-pages';
 class NameModal extends Modal {
@@ -330,15 +332,20 @@ class PagesView extends ItemView {
     await this.plugin.refreshBodyChildOrders();
     if(revision!==this.renderRevision||data!==this.plugin.data)return;
     const c=this.contentEl;c.empty();c.addClass('wolai-pages');
-    c.createEl('h4',{text:'我的页面'});
-    const search=c.createEl('input',{attr:{placeholder:'搜索页面…','aria-label':'搜索页面'},cls:'wolai-search'});search.value=this.query;
+    const head=c.createDiv({cls:'wolai-pages-head'});
+    head.createEl('h4',{text:'我的页面'});
+    const importButton=head.createEl('button',{type:'button',cls:'wolai-quiet-button wolai-pages-import',attr:{'aria-label':importTitle,title:importTitle}});
+    setIcon(importButton.createSpan({attr:{'aria-hidden':'true'}}),'import');
+    importButton.createSpan({text:'导入'});
+    importButton.onclick=()=>this.plugin.openImport();
+    const search=c.createEl('input',{type:'search',attr:{placeholder:'搜索页面…','aria-label':'搜索页面'},cls:'wolai-search'});search.value=this.query;
     const body=c.createDiv({cls:'wolai-tree'});
     search.oninput=()=>{this.query=search.value;draw();};
     const draw=()=>{
       body.empty();
       if(this.plugin.error){this.plugin.errorBox(body,this.plugin.error,()=>this.plugin.reloadIndex());return;}
       if(!this.plugin.data){body.createDiv({text:'正在读取页面…',cls:'wolai-loading'});return;}
-      if(!this.plugin.data.roots.length){body.createDiv({text:'还没有导入页面。',cls:'wolai-loading'});const b=body.createEl('button',{text:'导入 wolai HTML 导出…',cls:'mod-cta'});b.onclick=()=>{this.plugin.openImport();};return;}
+      if(!this.plugin.data.roots.length){body.createDiv({text:'还没有导入页面。',cls:'wolai-loading'});return;}
       const all=this.plugin.data.nodes;const q=this.query.toLocaleLowerCase();
       const visible=(n: IndexNode): boolean=>n.title.toLocaleLowerCase().includes(q)||this.plugin.visiblePagePaths(n.children||[]).some(p=>visible(all[p]));
       const render=(path: string,depth: number)=>{
@@ -386,6 +393,18 @@ export abstract class RendererPlugin extends Plugin {
 
   abstract openImport(): void;
   async onload(){
+    this.registerBasesView("wolai-timeline", { name: "wolai 时间轴", icon: "gantt-chart",
+      factory: (controller, container) => new WolaiTimelineView(controller, container),
+      options: () => [
+        {type:"property",key:"start",displayName:"开始日期"},
+        {type:"property",key:"end",displayName:"结束日期"},
+      ] });
+    this.registerBasesView("wolai-form", { name: "wolai 表单", icon: "clipboard-list",
+      factory: (controller, container) => new WolaiFormView(controller, container, async (id, folder, values) => {
+        const node = Object.values(this.data?.nodes ?? {}).find(n => n.type === "database" && n.sourceId === id && n.recordsFolder === folder);
+        if (!node) throw new Error("找不到此表单对应的导入记录目录");
+        return this.createFormRecord(node, values);
+      }) });
     this.data = null;
     this.error = null;
     this.registerDomEvent(this.app.workspace.containerEl,'click',event=>{this.onBreadcrumbClick(event).catch(e=>{console.error('[wolai-local] 面包屑跳转失败',e);new Notice('页面跳转失败：'+errorMessage(e));});},true);

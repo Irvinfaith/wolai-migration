@@ -7,6 +7,8 @@ await build({
     "src/core/xlsx-preview.ts",
     "src/core/database-supplement.ts",
     "src/core/tabular-supplement.ts",
+    "src/core/wolai-web-table.ts",
+    "src/core/web-result-file.ts",
     "src/core/block-data.ts",
   ],
   bundle: true,

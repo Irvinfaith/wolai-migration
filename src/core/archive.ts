@@ -68,9 +68,10 @@ export function readZipSync(bytes: Uint8Array, limits = IMPORT_ZIP_LIMITS, inclu
   return unzipSync(bytes, validateDirectory(bytes, limits, include));
 }
 
-export async function readZip(bytes: Uint8Array, signal: AbortSignal): Promise<Unzipped> {
+export async function readZip(bytes: Uint8Array, signal: AbortSignal, include?: (name: string) => boolean): Promise<Unzipped> {
   if (signal.aborted) throw new ImportCancelledError();
-  const options = validateDirectory(bytes, IMPORT_ZIP_LIMITS, () => true);
+  const validated = validateDirectory(bytes, IMPORT_ZIP_LIMITS, () => true);
+  const options = include ? { filter: (entry: UnzipFileInfo) => validated.filter(entry) && include(entry.name) } : validated;
   return new Promise((resolve, reject) => {
     const cancel = () => {
       terminate();

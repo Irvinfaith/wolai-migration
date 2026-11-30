@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>批量解析表格 · Wolai Migration</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="batch">
+  <header class="topbar">
+    <div class="shell brand"><span class="brand-mark" aria-hidden="true"></span>Wolai Migration</div>
+  </header>
+  <main class="shell batch-main">
+    <h1 id="title" tabindex="-1">批量解析表格</h1>
+    <div id="setup">
+      <div id="editor">
+        <label for="request">表格清单</label>
+        <textarea id="request" rows="3" placeholder="粘贴从 Obsidian 复制的表格清单" spellcheck="false" aria-describedby="status"></textarea>
+      </div>
+      <div id="selection" class="file-row" hidden>
+        <span class="row-title" id="request-count"></span>
+        <button type="button" class="quiet small" id="edit">编辑清单</button>
+      </div>
+    </div>
+    <div id="work" hidden>
+      <div class="progress-line"><span>已处理表格</span><span id="counter" class="counter"></span></div>
+      <progress id="progress" value="0" aria-label="表格解析进度"></progress>
+    </div>
+    <div id="result" hidden>
+      <p id="totals" class="totals"></p>
+      <div id="exported-file" class="file-row result-file" hidden><span class="file-mark" aria-hidden="true"></span><span id="file-name"></span></div>
+      <p id="result-hint" class="hint"></p>
+    </div>
+    <p id="status" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+    <details id="issues" hidden>
+      <summary id="issue-count">待检查的表格</summary>
+      <ul id="failures" class="issue-list"></ul>
+    </details>
+    <div class="actions">
+      <button type="button" id="start" class="primary" disabled>开始解析表格</button>
+      <button type="button" id="download" class="primary" hidden>下载表格文件</button>
+      <button type="button" id="pause" class="secondary" hidden>暂停解析</button>
+      <button type="button" id="source" class="secondary" hidden>前往 wolai 登录</button>
+      <button type="button" id="back" class="quiet" hidden>返回清单</button>
+    </div>
+  </main>
+  <script src="batch.js"></script>
+</body>
+</html>
