@@ -1,10 +1,14 @@
 # Wolai Migration
 
-**从 wolai 无痛迁移到 Obsidian。拖入从 wolai 导出的 ZIP 包，笔记就能接着用。**
+**把 wolai 的页面、附件和多维表格一起迁入 Obsidian，按熟悉的方式接着用。**
 
-wolai 和 Obsidian 的页面组织方式不同，搬家时最费工的是重搭页面树、重新排版、找回图片和接好链接。Wolai Migration 会把原来的子页面层级、分栏、折叠和表格转换成适合 Obsidian 阅读的结构，让图片、附件和可解析的内链一起迁过去。
+Obsidian 的 **Wolai Migration** 导入 HTML ZIP 里的正文、页面层级和附件，并把能匹配的引用转成 Obsidian 内链。配套的 **Chrome / Edge 浏览器插件** 从 wolai 原表读取记录和视图，补充 ZIP 里只有链接的多维表格。把浏览器导出的文件拖回同一个导入窗口，表格会转成 Obsidian Bases，每条记录保存为可编辑的笔记。
+
+迁移后，可以在左侧 **「我的页面」** 按原有层级找笔记，也可以在正文里新建子页面、拖动子页面调整顺序。阅读视图保留分栏、折叠、页面卡片和普通表格。已迁入的多维表格可继续用画廊、看板和时间轴等视图浏览，也可以用导入的表单添加本地记录。
 
 [从这里打开导入窗口](#1-打开导入窗口) · [Obsidian 社区插件页](https://community.obsidian.md/plugins/wolai-migration) · [查看迁移范围](#会迁移什么) · [English summary](#english-summary)
+
+![迁移后的 Obsidian 界面，左侧按原有层级浏览子页面，正文可新建子页面、查看表格和展开折叠内容](./docs/images/import-result.jpg)
 
 ## 安装
 
@@ -49,8 +53,6 @@ wolai 和 Obsidian 的页面组织方式不同，搬家时最费工的是重搭�
 ### 3. 查看导入结果
 
 导入完成后，Obsidian 会自动打开迁移后的根页面。左侧 **「我的页面」** 可以展开目录并打开子页面。完成提示会列出迁移数量和需要核对的内容，点击 **「查看迁移报告」** 可以直接打开明细。
-
-![导入完成后自动打开旅行计划，左侧我的页面显示行前清单和预算记录](./docs/images/import-result.jpg)
 
 每次迁移都会在当前笔记库下按根页面名称新建目录，遇到同名会自动编号。可以在阅读视图查看迁移后的布局，并在该目录的 `_wolai/迁移报告.md` 查看导入数量和无法转换的引用。
 
@@ -109,7 +111,9 @@ ZIP 上限为 768 MiB，解压总量上限为 1 GiB，单个条目上限为 256 
 
 ## English summary
 
-Move your Wolai notes and database tables to Obsidian from the same import window. The importer preserves local pages, attachments, and resolvable links.
+Move Wolai pages, attachments, and database tables into Obsidian through one import workflow. The Obsidian plugin preserves the page hierarchy and layout from the HTML ZIP and converts resolvable links. The companion Chrome or Edge extension reads records and views from Wolai, which the same import window turns into Bases and editable record notes.
+
+After importing, browse the original hierarchy in the sidebar, create and reorder child pages in reading view, and use familiar layouts such as columns, collapsible sections, and page cards. Supported gallery, board, timeline, and form views carry over into Bases.
 
 ### Installation
 
