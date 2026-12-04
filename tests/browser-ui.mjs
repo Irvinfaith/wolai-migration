@@ -58,12 +58,12 @@ function browserStorage() {
   return { navigator, files, get aborted() { return aborted; } };
 }
 
-export function batchUI(read, confirm = () => true, storage = browserStorage()) {
+export function batchUI(read, storage = browserStorage()) {
   const doc = new DOMParser().parseFromString(batchHtml, 'text/html');
   const chunks = [], visits = [], focused = [], saveOptions = [];
   let source = urls[0], committed = false;
   const context = {
-    document: doc, window: { confirm }, location: { hash: '#9' }, TextEncoder, URL, Error, SyntaxError, JSON, setTimeout,
+    document: doc, window: { setTimeout }, location: { hash: '#9' }, TextEncoder, URL, Error, SyntaxError, JSON, setTimeout,
     crypto: { randomUUID },
     navigator: storage.navigator,
     chrome: {
@@ -169,7 +169,7 @@ test('bulk UI pauses after the current table and resumes parsing without rereadi
       await new Promise(resolve => { release = resolve; });
     }
     return ready(url);
-  }, () => false);
+  });
   const { el } = ui;
   ui.paste(list);
   const running = el('start').onclick();
@@ -184,6 +184,9 @@ test('bulk UI pauses after the current table and resumes parsing without rereadi
   await el('back').onclick();
   assert(!ui.storage.aborted);
   assert.equal(el('title').textContent, '已暂停解析');
+  assert(!el('discard-confirmation').hidden && el('start').disabled);
+  el('keep-results').onclick();
+  assert(el('discard-confirmation').hidden && !el('start').disabled);
   await el('start').onclick();
   assert.equal(el('title').textContent, '表格解析完成');
   assert.deepEqual(ui.visits, urls);
@@ -225,18 +228,66 @@ test('login, retry and per-table issues remain actionable through export', async
   assert.equal(stopped.el('request').value, list);
 });
 
+test('returning to the list keeps parsed records until an explicit discard, including Escape', async () => {
+  const ui = batchUI(url => url === urls[0] ? ready(url) : { status: 'login' });
+  const { el } = ui;
+  ui.paste(list);
+  await el('start').onclick();
+  assert.equal(el('counter').textContent, '1 / 2');
+  let focus = '';
+  el('keep-results').focus = () => { focus = 'keep'; };
+  el('back').focus = () => { focus = 'back'; };
+  await el('back').onclick();
+  assert.equal(focus, 'keep');
+  assert(!el('discard-confirmation').hidden && el('actions').hidden);
+  assert.match(el('discard-message').textContent, /清除已解析的 1 张/);
+  assert(!ui.storage.aborted && ui.storage.files.size === 1);
+  await el('start').onclick();
+  assert.equal(ui.visits.length, 2, 'reading cannot resume behind the discard prompt');
+  let escaped = false;
+  el('discard-confirmation').onkeydown({ key: 'Escape', preventDefault() { escaped = true; } });
+  assert(escaped && el('discard-confirmation').hidden && !el('actions').hidden);
+  assert.equal(focus, 'back');
+  assert(!ui.storage.aborted && ui.storage.files.size === 1);
+  assert.equal(el('title').textContent, '请先登录 wolai');
+  await el('back').onclick();
+  await el('discard-results').onclick();
+  assert(ui.storage.aborted);
+  assert.equal(ui.storage.files.size, 0);
+  assert.equal(el('title').textContent, '批量解析表格');
+  assert(el('discard-confirmation').hidden && !el('start').disabled);
+  assert.equal(el('request').value, list);
+});
+
+test('browser issue template treats source view names as text and keeps safe external links', async () => {
+  const ui = batchUI(url => {
+    const result = ready(url);
+    result.table.layouts.skipped = ['<img src=x onerror=alert(1)>'];
+    return result;
+  });
+  ui.paste(list);
+  await ui.el('start').onclick();
+  assert.equal(ui.el('failures').querySelectorAll('li').length, 2);
+  assert.equal(ui.el('failures').querySelector('img'), null);
+  assert.match(ui.el('failures').textContent, /<img src=x onerror=alert\(1\)>/);
+  const link = ui.el('failures').querySelector('a');
+  assert.equal(link.getAttribute('href'), urls[0]);
+  assert.equal(link.getAttribute('target'), '_blank');
+  assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
+});
+
 test('the same source can be read again while open result pages keep their own export files', async () => {
   const storage = browserStorage();
   storage.files.set('8.jsonl', [new Uint8Array([1])]);
   storage.files.set('batch-' + randomUUID() + '.jsonl', [new Uint8Array([1])]);
   let signedIn = false;
-  const first = batchUI(url => signedIn ? ready(url) : { status: 'login' }, undefined, storage);
+  const first = batchUI(url => signedIn ? ready(url) : { status: 'login' }, storage);
   first.paste(list);
   await first.el('start').onclick();
   assert.equal(storage.files.size, 1);
   const [firstFile] = storage.files.keys();
   assert.match(firstFile, /^batch-/);
-  const otherTab = batchUI(ready, undefined, storage);
+  const otherTab = batchUI(ready, storage);
   otherTab.paste(list);
   await otherTab.el('start').onclick();
   assert.match(otherTab.el('status').textContent, /已有解析任务/);

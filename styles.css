@@ -158,7 +158,9 @@
 .modal.wolai-import-dialog { width: min(480px, 94vw); }
 .wolai-import-dialog .modal-title { font-size: var(--font-ui-large); font-weight: 650; }
 .wolai-import-modal { width: 100%; min-width: 0; box-sizing: border-box; }
-.wolai-import-modal [hidden], .wolai-file-input { display: none !important; }
+/* Keep hidden controls out of layout even when their normal state uses flex or grid. */
+.wolai-import-dialog .wolai-import-modal [hidden],
+.wolai-import-dialog .wolai-import-modal .wolai-file-input { display: none; }
 .wolai-import-modal button { border-radius: 6px; box-shadow: none; }
 .wolai-import-modal :is(button, select, input, summary, a):focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
 .wolai-import-source, .wolai-inline-actions, .wolai-import-buttons, .wolai-picker-actions {

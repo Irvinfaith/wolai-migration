@@ -10,7 +10,11 @@ type Snapshot = {
   name: string; kind: LayoutKind; columns: Column[]; rows: Rows;
   fields?: WebFormField[]; groups?: WebLayout["groups"];
 };
-const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+const pause = (page: Document, ms: number) => new Promise<void>((resolve, reject) => {
+  const window = page.defaultView;
+  if (!window) { reject(new Error("The source page has no active window.")); return; }
+  window.setTimeout(resolve, ms);
+});
 const clean = (el?: Element | null) => el?.textContent?.trim() ?? "";
 const all = <E extends Element = HTMLElement>(root: ParentNode | null, selector: string): E[] =>
   root ? Array.from(root.querySelectorAll<E>(selector)) : [];
@@ -48,7 +52,7 @@ async function activate(page: Document, id: string, tab: HTMLElement) {
   const key = tabKey(tab, id);
   (tab.firstElementChild as HTMLElement ?? tab).click();
   for (let i = 0; i < 32; i++) {
-    await pause(75);
+    await pause(page, 75);
     const state = locate(page, id);
     const marker = state.area?.querySelector("[data-view-id]")?.getAttribute("data-view-id");
     if (state.kind && (marker && key ? marker === key : state.kind !== old.kind || state.body !== old.body || !key
@@ -78,11 +82,11 @@ async function readForm(page: Document, editor: Element) {
       if (!page.querySelector("#tag-list")) {
         choice.click();
         let menu: Element | null = null;
-        for (let i=0; i<10 && !menu; i++) { await pause(35); menu = page.querySelector("#tag-list"); }
+        for (let i=0; i<10 && !menu; i++) { await pause(page, 35); menu = page.querySelector("#tag-list"); }
         const popup = menu?.closest(".MuiPopover-root");
         if (menu) field.options = [...new Set(all(menu, '[data-rbd-draggable-id^="draggable-tag-"]').map(clean).filter(Boolean))];
         popup?.querySelector<HTMLElement>(":scope > .MuiBackdrop-root")?.click();
-        for (let wait=0; wait<15 && menu?.isConnected; wait++) await pause(35);
+        for (let wait=0; wait<15 && menu?.isConnected; wait++) await pause(page, 35);
       }
     }
     columns.push({ id: key || "form-" + label + "-" + columns.filter(c => c.name === label).length, name: label, type });
@@ -102,14 +106,14 @@ async function cardFields(page: Document, id: string): Promise<Column[]> {
   let popup: Element | null = null;
   try {
     for (let i=0; i<12 && !tab; i++) {
-      await pause(40);
+      await pause(page, 40);
       tab = all(page, '[role="tab"]').find(e => /^(字段|Properties|Fields)$/i.test(clean(e)));
     }
     if (!tab) return [];
     popup = tab.closest(".MuiPopover-root");
     tab.click();
     let panel = page.getElementById("tabpanel-property_config");
-    for (let i=0; i<12 && !panel; i++) { await pause(35); panel = page.getElementById("tabpanel-property_config"); }
+    for (let i=0; i<12 && !panel; i++) { await pause(page, 35); panel = page.getElementById("tabpanel-property_config"); }
     const closedEye = panel?.querySelector('[aria-label="隐藏全部"] path')?.getAttribute("d");
     return all(panel, '[id^="property-config-list-"]').filter(el => !closedEye || el.lastElementChild?.querySelector("path")?.getAttribute("d") !== closedEye)
       .map(el => ({ id: el.id.slice("property-config-list-".length), name: clean(el), type: "text" }));
@@ -143,7 +147,7 @@ async function loadRemaining(area: Element) {
     if (!more) return true;
     const before = area.querySelectorAll(".database-row-wrapper").length;
     more.click();
-    for (let wait=0; wait<20 && more.isConnected && area.querySelectorAll(".database-row-wrapper").length === before; wait++) await pause(100);
+    for (let wait=0; wait<20 && more.isConnected && area.querySelectorAll(".database-row-wrapper").length === before; wait++) await pause(area.ownerDocument, 100);
     if (more.isConnected && area.querySelectorAll(".database-row-wrapper").length === before) return false;
     if (area.querySelectorAll(".database-row-wrapper").length > 10000) return false;
   }
@@ -253,8 +257,9 @@ async function readCards(page: Document, id: string, area: Element, kind: Layout
       const key = rowId(bar);
       const label = bar.getAttribute("aria-label") || "";
       const dates = label.match(/\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?/g) ?? [];
-      if (!key || !dates.length || dates.length > 2 || dates.some(s => !displayDate(s))) return { status: "partial" };
-      ranges.set(key,[displayDate(dates[0]!)!,displayDate((dates[1] ?? dates[0])!)!]);
+      const [startDate, endDate] = dates.map(displayDate);
+      if (!key || !startDate || dates.length > 2 || (dates.length === 2 && !endDate)) return { status: "partial" };
+      ranges.set(key, [startDate, endDate ?? startDate]);
     }
   }
   let settings: Column[] | undefined;
@@ -404,14 +409,14 @@ export async function captureWolaiWebTable(page = document, address = location.h
     for (const [n,tab] of targets.entries()) {
       let state = locate(page,id);
       if (n === 0 && tab && tab === initial && !state.kind) {
-        for (let wait=0; wait<40 && !state.kind; wait++) { await pause(90); state = locate(page,id); }
+        for (let wait=0; wait<40 && !state.kind; wait++) { await pause(page, 90); state = locate(page,id); }
       }
       if (tab && (initial ? current !== tab : !state.kind || n > 0)) {
         if (!tabKey(tab,id) && !/^(表格视图|table view)$/i.test(clean(tab))) continue;
         state = await activate(page,id,tab);
         changed = true; current = tab;
         // The visual tab switches before the previous view's records are replaced.
-        if (state.kind && tabKey(tab,id)) { await pause(450); state = locate(page,id); }
+        if (state.kind && tabKey(tab,id)) { await pause(page, 450); state = locate(page,id); }
       }
       const kind = state.kind;
       if (!kind) { if (tab) skipped.push(clean(tab)); continue; }
@@ -426,7 +431,7 @@ export async function captureWolaiWebTable(page = document, address = location.h
         snapshots.push({kind,name,...form,rows:[]});
       } else if (state.area) {
         // A view shell can appear before its records.
-        if (!state.area.querySelector(".database-row-wrapper")) await pause(420);
+        if (!state.area.querySelector(".database-row-wrapper")) await pause(page, 420);
         const snapshot = await readCards(page,id,state.area,kind,name);
         if ("status" in snapshot) { skipIncomplete(name,snapshot); continue; }
         snapshots.push(snapshot);

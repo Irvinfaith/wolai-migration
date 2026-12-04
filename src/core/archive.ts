@@ -47,7 +47,7 @@ function validateDirectory(bytes: Uint8Array, limits: ZipLimits, include: (entry
     const { name, originalSize, size, compression } = entry;
     const segments = name.replace(/\/$/, "").split("/");
     // Reject control characters before an archive path reaches the vault.
-    if (!name || name.includes("\\") || /[\0-\x1f]/.test(name) ||
+    if (!name || name.includes("\\") || Array.from(name).some(character => character.charCodeAt(0) < 0x20) ||
       /^[a-z]:/i.test(name) || segments.some((segment) => !segment || segment === "." || segment === "..")) {
       throw new Error("ZIP 包含不安全的文件路径");
     }

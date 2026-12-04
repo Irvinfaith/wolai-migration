@@ -1,6 +1,6 @@
 {
   "name": "wolai-migration",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,17 +9,26 @@
     "build:core": "node build-core.mjs",
     "test": "node build-core.mjs && node tests/run.mjs",
     "check": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
     "check:release": "node scripts/check-release.mjs",
     "package": "npm run build && node scripts/package-release.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
     "linkedom": "^0.18.0",
     "moment": "^2.31.0",
     "obsidian": "^1.10.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
   },
   "dependencies": {
     "fflate": "^0.8.3"
+  },
+  "overrides": {
+    "@microsoft/eslint-plugin-sdl": {
+      "eslint-plugin-n": "^18.6.0"
+    }
   }
 }

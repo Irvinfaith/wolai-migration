@@ -1,6 +1,6 @@
 import { BasesView, type QueryController } from "obsidian";
 import { displayDate } from "./core/web-layouts";
-import { errorMessage, isRecord, isString } from "./core/validation";
+import { errorMessage, isArray, isRecord, isString } from "./core/validation";
 
 export type FormValue = string | number | boolean | string[] | null;
 type SaveForm = (id: string, folder: string, values: Map<string, FormValue>) => Promise<unknown>;
@@ -16,7 +16,7 @@ export class WolaiFormView extends BasesView {
     if (signature === this.lastConfig) return; // An unrelated vault update must not erase a draft.
     this.lastConfig = signature;
     this.container.empty();
-    if (!Array.isArray(fields) || !fields.length || !isString(folder) || !isString(id)) {
+    if (!isArray(fields) || !fields.length || !isString(folder) || !isString(id)) {
       this.container.createEl("p", { text:"从 wolai 导入表单后，可在这里填写记录。" });
       return;
     }
@@ -26,7 +26,7 @@ export class WolaiFormView extends BasesView {
       if (!isRecord(field) || !isString(field.name) || !isString(field.label)) continue;
       const label = form.createEl("label", { text: field.label + (field.required ? " *" : "") });
       const initial = isString(field.initial) ? field.initial : "";
-      if (["select","multi_select"].includes(String(field.type)) && Array.isArray(field.options) && field.options.length) {
+      if (["select","multi_select"].includes(String(field.type)) && isArray(field.options) && field.options.length) {
         const select = label.createEl("select");
         select.multiple = field.type === "multi_select";
         select.required = field.required === true;
@@ -82,7 +82,7 @@ export class WolaiTimelineView extends BasesView {
       const row = chart.createDiv({cls:"wolai-timeline-row"});
       const link = row.createEl("a",{text:file.basename,cls:"internal-link",href:file.path});
       link.onclick = event => { event.preventDefault(); void this.app.workspace.getLeaf(event.ctrlKey || event.metaKey).openFile(file); };
-      row.createEl("span",{text:from && to ? from === to ? from : from + " → " + to : "未设日期",cls:"wolai-timeline-dates"});
+      row.createSpan({text:from && to ? from === to ? from : from + " → " + to : "未设日期",cls:"wolai-timeline-dates"});
       const track = row.createDiv({cls:"wolai-timeline-track"});
       if (from && to) {
         const length = Math.max(1,last-first);

@@ -37,6 +37,12 @@ const errors = document.querySelector<HTMLUListElement>("#failures")!;
 const pause = document.querySelector<HTMLButtonElement>("#pause")!;
 const source = document.querySelector<HTMLButtonElement>("#source")!;
 const back = document.querySelector<HTMLButtonElement>("#back")!;
+const actions = document.querySelector<HTMLElement>("#actions")!;
+const discardConfirmation = document.querySelector<HTMLElement>("#discard-confirmation")!;
+const discardMessage = document.querySelector<HTMLElement>("#discard-message")!;
+const keepResults = document.querySelector<HTMLButtonElement>("#keep-results")!;
+const discardResults = document.querySelector<HTMLButtonElement>("#discard-results")!;
+const issueTemplate = document.querySelector<HTMLTemplateElement>("#issue-template")!;
 const tabId = /^#\d+$/.test(location.hash) ? Number(location.hash.slice(1)) : -1;
 
 type Phase = "setup" | "reading" | "paused" | "login" | "ready" | "exporting";
@@ -63,6 +69,7 @@ function feedback(text: string, tone = "") {
 
 function setPhase(value: Phase) {
   phase = value;
+  discardConfirmation.hidden = true;
   const preparing = value === "setup";
   const resumable = value === "paused" || value === "login";
   const showingResult = value === "ready" || value === "exporting";
@@ -85,6 +92,7 @@ function setPhase(value: Phase) {
   source.disabled = back.disabled = false;
   back.hidden = !resumable;
   issues.hidden = preparing || !errors.childElementCount;
+  actions.hidden = [start, download, pause, source, back].every(button => button.hidden);
 }
 
 function checkRequest(compact: boolean) {
@@ -136,7 +144,7 @@ async function openAndRead(url: string): Promise<WebTableCapture> {
         if (result && result.status !== "ready" && result.status !== "not-a-table") return result;
       }
     }
-    await new Promise<void>((resolve) => setTimeout(resolve, 450));
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 450));
   }
   const latest = await chrome.tabs.get(tabId);
   if (emptySince !== undefined) return { status: "empty" };
@@ -148,16 +156,14 @@ declare function showSaveFilePicker(options: {
 }): Promise<FileSystemFileHandle>;
 
 function showIssue(sourceUrl: string, reason: string) {
-  const item = document.createElement("li");
-  const link = document.createElement("a");
+  // This page runs in the browser extension, where Obsidian's DOM helpers are not available.
+  const item = document.importNode(issueTemplate.content, true);
+  const link = item.querySelector<HTMLAnchorElement>("a")!;
   link.href = sourceUrl;
   link.textContent = `第 ${next + 1} 张原表`;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
   link.title = sourceUrl;
-  const detail = document.createElement("span");
+  const detail = item.querySelector("span")!;
   detail.textContent = reason;
-  item.append(link, detail);
   errors.append(item);
   issuesLabel.textContent = `${errors.childElementCount} 张表格需检查`;
   issues.hidden = false;
@@ -196,14 +202,40 @@ function resetBatch() {
   setPhase("setup");
 }
 
-back.onclick = async () => {
-  if ((phase !== "login" && phase !== "paused") || !writer || back.disabled) return;
-  if (next && !window.confirm(`返回清单会清除已解析的 ${next} 张表格。要返回吗？`)) return;
+async function returnToSetup() {
+  if ((phase !== "login" && phase !== "paused") || !writer) return;
+  discardResults.disabled = keepResults.disabled = true;
   start.disabled = source.disabled = back.disabled = true;
   await discardExport();
   resetBatch();
   feedback("");
   start.focus();
+}
+
+back.onclick = async () => {
+  if ((phase !== "login" && phase !== "paused") || !writer || back.disabled) return;
+  if (!next) return returnToSetup();
+  discardMessage.textContent = `返回清单会清除已解析的 ${next} 张表格。是否清除并返回？`;
+  discardConfirmation.hidden = false;
+  actions.hidden = true;
+  discardResults.disabled = keepResults.disabled = false;
+  start.disabled = source.disabled = back.disabled = true;
+  keepResults.focus();
+};
+keepResults.onclick = () => {
+  if (discardConfirmation.hidden || keepResults.disabled) return;
+  setPhase(phase);
+  back.focus();
+};
+discardResults.onclick = async () => {
+  if (discardConfirmation.hidden || discardResults.disabled) return;
+  await returnToSetup();
+};
+discardConfirmation.onkeydown = event => {
+  if (event.key === "Escape" && !keepResults.disabled) {
+    event.preventDefault();
+    keepResults.click();
+  }
 };
 
 start.onclick = async () => {

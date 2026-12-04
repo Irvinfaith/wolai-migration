@@ -1,8 +1,9 @@
 import type { WebLayouts } from "./web-layouts";
+import { isArray } from "./validation";
 
 export function buildBaseLayouts(layouts: WebLayouts, headers: string[], ids: string[]) {
   const views: Record<string, unknown>[] = [];
-  const extra = new Map(ids.map(id => [id, {} as Record<string, unknown>]));
+  const extra = new Map<string, Record<string, unknown>>(ids.map(id => [id, {}]));
   const sort = (property: string) => [{ property, direction: "ASC" }];
   const used = new Set<string>();
   const unique = (name: string) => { let result = name; for (let n = 2; used.has(result); n++) result = name + " " + n; used.add(result); return result; };
@@ -20,8 +21,9 @@ export function buildBaseLayouts(layouts: WebLayouts, headers: string[], ids: st
       if (v.members.length < ids.length) view.filters = { and: ["note." + position + " != null"] };
       view.sort = sort("note." + (sameOrder ? "_wolai_order" : position));
       if (v.kind === "timeline") {
-        view.start = "note." + headers[v.start!]; view.end = "note." + headers[v.end!];
-        view.sort = sort(view.start as string);
+        const start = "note." + headers[v.start!];
+        view.start = start; view.end = "note." + headers[v.end!];
+        view.sort = sort(start);
       }
       if (v.kind === "kanban") {
         const names = new Set(v.groups?.map(g => g.name).filter(Boolean));
@@ -35,7 +37,7 @@ export function buildBaseLayouts(layouts: WebLayouts, headers: string[], ids: st
           for (const id of group.members) {
             const props = extra.get(id)!;
             const old = props[groupKey];
-            props[groupKey] = old === undefined ? group.name : [...(Array.isArray(old) ? old : [old]),group.name];
+            props[groupKey] = old === undefined ? group.name : [...(isArray(old) ? old : [old]),group.name];
           }
         }
         view.groupBy = { property: "note." + groupKey, direction:"ASC" };

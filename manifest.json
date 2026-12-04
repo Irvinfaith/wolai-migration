@@ -1,7 +1,7 @@
 {
   "id": "wolai-migration",
   "name": "Wolai Migration",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "minAppVersion": "1.15.1",
   "description": "Import Wolai notes, attachments, and database views while preserving page hierarchy and layouts.",
   "author": "Wolai Migration contributors",

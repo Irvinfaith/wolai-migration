@@ -36,7 +36,14 @@
       <summary id="issue-count">待检查的表格</summary>
       <ul id="failures" class="issue-list"></ul>
     </details>
-    <div class="actions">
+    <section id="discard-confirmation" aria-labelledby="discard-message" hidden>
+      <p id="discard-message" class="hint" role="alert"></p>
+      <div class="actions">
+        <button type="button" id="keep-results" class="primary">保留已解析的表格</button>
+        <button type="button" id="discard-results" class="secondary">清除并返回清单</button>
+      </div>
+    </section>
+    <div id="actions" class="actions">
       <button type="button" id="start" class="primary" disabled>开始解析表格</button>
       <button type="button" id="download" class="primary" hidden>下载表格文件</button>
       <button type="button" id="pause" class="secondary" hidden>暂停解析</button>
@@ -44,6 +51,7 @@
       <button type="button" id="back" class="quiet" hidden>返回清单</button>
     </div>
   </main>
+  <template id="issue-template"><li><a target="_blank" rel="noopener noreferrer"></a><span></span></li></template>
   <script src="batch.js"></script>
 </body>
 </html>

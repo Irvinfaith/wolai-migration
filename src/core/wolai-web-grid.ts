@@ -2,7 +2,9 @@ import type { WebTable } from "./wolai-web-table";
 import type { ViewRead } from "./wolai-web-views";
 
 export async function readWebGrid(page: Document, tableBody: Element, headers: Element[], settle: boolean): Promise<ViewRead> {
-  const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const window = page.defaultView;
+  if (!window) return { status: "unavailable" };
+  const delay = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
   const columns = headers.map((header) => ({
     id: header.getAttribute("data-rbd-draggable-id")?.slice("draggable-".length) ?? "",
     name: header.textContent?.trim() ?? "",
@@ -85,7 +87,9 @@ export async function collectWindows<T>(
   page: Document, virtual: HTMLElement | null, byIndex: Map<number,T>, width: number,
   viewport: WindowState | undefined, readWindow: () => WindowState | undefined | Promise<WindowState | undefined>,
 ): Promise<{ status: "partial" | "too-large" } | undefined> {
-  const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve,ms));
+  const window = page.defaultView;
+  if (!window) return { status: "partial" };
+  const delay = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve,ms));
   if (!viewport) return { status: "partial" };
   if (viewport.top > 0 || viewport.bottom > 0) {
     const frame = page.defaultView;

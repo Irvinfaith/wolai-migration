@@ -29,7 +29,8 @@
   }
 }
 * { box-sizing: border-box; }
-[hidden] { display: none !important; }
+/* The page scope outranks the flex and grid rules used by visible controls. */
+body.batch [hidden], body.popup [hidden] { display: none; }
 body { margin: 0; background: var(--surface); color: var(--ink); }
 h1, p, ul { margin: 0; }
 button, textarea { font: inherit; color: inherit; }
@@ -79,7 +80,6 @@ progress::-webkit-progress-value { background: var(--accent); }
 .file-mark { position: relative; color: var(--muted); width: 13px; height: 17px; margin-inline: 2px; flex: none; border: 1.5px solid var(--muted); border-radius: 2px; }
 .file-mark::after { content: ""; position: absolute; inset: 6px 2px auto; height: 4px; border-block: 1px solid currentColor; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
-.actions:not(:has(> button:not([hidden]))) { display: none; }
 details { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
 summary { width: fit-content; cursor: pointer; font-size: 13px; color: var(--warning); }
 .issue-list { list-style: none; padding: 0; max-height: 35vh; overflow: auto; }

@@ -88,8 +88,8 @@ export function readWebTableBatch(input: string, references: DatabaseReference[]
   const decoder = webResultDecoder(references);
   if (isRecord(value) && value.format === "wolai-migration-web-batch-v1") {
     if (!isArray(value.tables) || !isArray(value.failures) || value.tables.length + value.failures.length > references.length) throw invalid();
-    const assignments = value.tables.map(decoder.table);
-    const failures = value.failures.map(decoder.failure);
+    const assignments = value.tables.map(table => decoder.table(table));
+    const failures = value.failures.map(failure => decoder.failure(failure));
     const matched = [...assignments, ...failures];
     if (new Set(matched.map(({ source }) => source.id)).size !== matched.length) throw new Error("结果多次列出同一张表");
     return { assignments, failures };
