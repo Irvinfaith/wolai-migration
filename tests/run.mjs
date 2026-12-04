@@ -1,5 +1,6 @@
 import './browser-ui.mjs';
 import './import-ui.mjs';
+import './release-metadata.mjs';
 import assert from 'node:assert/strict';
 import { openAsBlob, readFileSync, readdirSync } from 'node:fs';
 import { mkdtemp, open, rm } from 'node:fs/promises';

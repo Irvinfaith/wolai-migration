@@ -1,6 +1,6 @@
 {
   "name": "wolai-migration",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +9,7 @@
     "build:core": "node build-core.mjs",
     "test": "node build-core.mjs && node tests/run.mjs",
     "check": "tsc --noEmit",
+    "check:release": "node scripts/check-release.mjs",
     "package": "npm run build && node scripts/package-release.mjs"
   },
   "devDependencies": {

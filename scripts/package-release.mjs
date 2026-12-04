@@ -2,22 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { zipSync } from 'fflate';
 import { buildBrowserHelper, packBrowserHelper } from './browser-helper-build.mjs';
+import { checkRelease } from './check-release.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root));
-const manifest = JSON.parse(read('manifest.json'));
-const browserManifest = JSON.parse(read('browser-helper/manifest.json'));
-const pkg = JSON.parse(read('package.json'));
-const lock = JSON.parse(read('package-lock.json'));
-const versions = JSON.parse(read('versions.json'));
 const { values: { tag } } = parseArgs({ options: { tag: { type: 'string' } } });
-
-if (!/^\d+\.\d+\.\d+$/.test(manifest.version) || pkg.version !== manifest.version ||
-    lock.version !== manifest.version || lock.packages[''].version !== manifest.version ||
-    browserManifest.version !== manifest.version || versions[manifest.version] !== manifest.minAppVersion) {
-  throw new Error('The release version or compatibility mapping does not match.');
-}
-if (tag !== undefined && tag !== manifest.version) throw new Error('The tag must match manifest.json exactly.');
+const manifest = checkRelease(root, tag);
 
 // Include only deliverables and their documentation. In particular, local exports never enter the bundle.
 const entries = ['main.js', 'manifest.json', 'styles.css', 'versions.json', 'README.md', 'CONTRIBUTING.md',

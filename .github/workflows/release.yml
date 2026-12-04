@@ -22,6 +22,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: npm run check:release -- --tag "$GITHUB_REF_NAME"
       - run: npm run check
       - run: npm test
       - run: npm run package -- --tag "$GITHUB_REF_NAME"
